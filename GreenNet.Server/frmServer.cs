@@ -67,7 +67,16 @@ public partial class frmServer : Form
             _engine = null;
             SetRunning(false);
             lblStatus.Text = "Không khởi động được";
-            MessageBox.Show(this, "Không khởi động được server:\n" + ex.Message, "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            var msg = "Không khởi động được server:\n" + ex.Message;
+            if (ex.Message.Contains("error: 40") || ex.Message.Contains("Named Pipes")
+                || ex.Message.Contains("not found or was not accessible"))
+            {
+                msg += "\n\nGợi ý: SQL Server chưa chạy hoặc sai tên instance.\n" +
+                       "• LocalDB: Server=(localdb)\\MSSQLLocalDB;Database=GreenNet;Integrated Security=true;TrustServerCertificate=true\n" +
+                       "• SQL Server Express: Server=localhost\\SQLEXPRESS;Database=GreenNet;Integrated Security=true;TrustServerCertificate=true\n" +
+                       "• Instance mặc định có TCP 1433: Server=localhost,1433;Database=GreenNet;Integrated Security=true;TrustServerCertificate=true";
+            }
+            MessageBox.Show(this, msg, "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 

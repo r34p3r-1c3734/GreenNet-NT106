@@ -123,6 +123,17 @@ Python 3 với numpy và scipy chỉ cần cho công cụ hiệu chỉnh.
 Khi demo nhiều máy, thay `127.0.0.1` bằng IP thật trong frmLoadBalancer (mục Thêm server).
 Muốn thử dự phòng, chạy thêm một Load Balancer thứ hai (xem `docs/CaiTien_KienTruc_HA.md`) và nhập cả hai địa chỉ ở client.
 
+**Chuỗi kết nối SQL** – chọn đúng loại đã cài (nếu sai sẽ báo lỗi *provider: Named Pipes Provider, error: 40*):
+
+| Loại SQL Server | Chuỗi kết nối mẫu |
+| --- | --- |
+| LocalDB (cài kèm Visual Studio) | `Server=(localdb)\MSSQLLocalDB;Database=GreenNet;Integrated Security=true;TrustServerCertificate=true` |
+| SQL Server Express | `Server=localhost\SQLEXPRESS;Database=GreenNet;Integrated Security=true;TrustServerCertificate=true` |
+| Instance mặc định, TCP 1433 | `Server=localhost,1433;Database=GreenNet;Integrated Security=true;TrustServerCertificate=true` |
+
+Kiểm tra nhanh instance đang chạy: `sqllocaldb info` (LocalDB) hoặc `Get-Service MSSQL*` (SQL Server cài đặt).
+Nếu dùng SQL Server trên máy khác, thay `localhost` bằng IP máy đó và mở TCP 1433 + bật *Allow remote connections*.
+
 ## 6. Hướng dẫn sử dụng
 
 | Form                | Cách dùng                                                                                                                                                                                           |

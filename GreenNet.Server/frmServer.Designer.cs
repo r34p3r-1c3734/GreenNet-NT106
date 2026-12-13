@@ -101,7 +101,7 @@ namespace GreenNet.Server
             this.txtConn.Name = "txtConn";
             this.txtConn.Size = new System.Drawing.Size(604, 23);
             this.txtConn.TabIndex = 5;
-            this.txtConn.Text = "Server=localhost;Database=GreenNet;Integrated Security=true;TrustServerCertificate=true;Connect Timeout=5";
+            this.txtConn.Text = "Server=(localdb)\\MSSQLLocalDB;Database=GreenNet;Integrated Security=true;TrustServerCertificate=true;Connect Timeout=5";
             // 
             // btnStart
             // 
