@@ -3,15 +3,13 @@ using GreenNet.Core;
 
 namespace GreenNet.Client;
 
-/// <summary>
-/// Tự tối ưu trong lúc truyền:
-///  1) Đổi thuật toán nén theo từng chunk: đo năng lượng ước tính trên mỗi byte của từng thuật toán
-///     (CPU nén/mã hóa + năng lượng truyền số byte sau nén) rồi chọn cái thấp nhất; thỉnh thoảng thử lại.
-///     Dữ liệu khó nén (ảnh, zip...) sẽ tự chuyển về None; dữ liệu văn bản sẽ nghiêng về Zstd/Brotli.
-///  2) Giảm tốc độ gửi (throttle) khi công suất hoạt động ước tính vượt ngân sách PowerBudgetW;
-///     khi vượt ngân sách còn ưu tiên thuật toán tốn ít CPU nhất.
-/// Lưu ý: giảm tốc giúp giữ công suất đỉnh dưới ngưỡng (pin/nhiệt), không nhất thiết giảm tổng năng lượng.
-/// </summary>
+// Tự tối ưu trong lúc truyền:
+//  1) Đổi thuật toán nén theo từng chunk: đo năng lượng ước tính trên mỗi byte của từng thuật toán
+//     (CPU nén/mã hóa + năng lượng truyền số byte sau nén) rồi chọn cái thấp nhất; thỉnh thoảng thử lại.
+//     Dữ liệu khó nén (ảnh, zip...) sẽ tự chuyển về None; dữ liệu văn bản sẽ nghiêng về Zstd/Brotli.
+//  2) Giảm tốc độ gửi (throttle) khi công suất hoạt động ước tính vượt ngân sách PowerBudgetW;
+//     khi vượt ngân sách còn ưu tiên thuật toán tốn ít CPU nhất.
+// Lưu ý: giảm tốc giúp giữ công suất đỉnh dưới ngưỡng (pin/nhiệt), không nhất thiết giảm tổng năng lượng.
 public class AdaptiveController
 {
     private static readonly CompressAlgo[] All = { CompressAlgo.None, CompressAlgo.Gzip, CompressAlgo.Brotli, CompressAlgo.Zstd };
@@ -30,7 +28,7 @@ public class AdaptiveController
 
     public AdaptiveController(double powerBudgetW) => PowerBudgetW = powerBudgetW;
 
-    /// <summary>Chạy thử từng thuật toán một lần để tránh sai số do JIT/nạp thư viện ở các chunk đầu.</summary>
+    // Chạy thử từng thuật toán một lần để tránh sai số do JIT/nạp thư viện ở các chunk đầu.
     public static void WarmUp()
     {
         var sample = new byte[16 * 1024];
@@ -58,7 +56,7 @@ public class AdaptiveController
         return b;
     }
 
-    /// <param name="cpuSeconds">thời gian CPU dùng để nén và mã hóa chunk</param>
+    // thời gian CPU dùng để nén và mã hóa chunk
     public void Record(CompressAlgo algo, int inputBytes, int outputBytes, double cpuSeconds)
     {
         int i = (int)algo;
@@ -85,7 +83,7 @@ public class AdaptiveController
         }
     }
 
-    /// <summary>Cập nhật độ trễ giảm tốc theo công suất ước tính (W) của cửa sổ đo gần nhất.</summary>
+    // Cập nhật độ trễ giảm tốc theo công suất ước tính (W) của cửa sổ đo gần nhất.
     public int UpdateThrottle(double powerW)
     {
         if (PowerBudgetW <= 0)

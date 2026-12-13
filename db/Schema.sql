@@ -33,3 +33,16 @@ CREATE TABLE Sessions (
 );
 CREATE INDEX IX_Sessions_User ON Sessions(Username, Id DESC);
 GO
+-- File đang nhận dở: cho phép client nối lại và gửi tiếp từ offset đã nhận.
+CREATE TABLE UploadCheckpoints (
+    Id            BIGINT IDENTITY PRIMARY KEY,
+    Username      NVARCHAR(50)   NOT NULL,
+    FileHash      CHAR(64)        NOT NULL,   -- SHA-256 hex của toàn file
+    FileName      NVARCHAR(260)   NOT NULL,
+    FileSize      BIGINT          NOT NULL,
+    BytesReceived BIGINT          NOT NULL,
+    ServerName    NVARCHAR(50)    NOT NULL,
+    UpdatedAt     DATETIME2       NOT NULL DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT UQ_UploadCheckpoints_User_File UNIQUE (Username, FileHash)
+);
+GO

@@ -1,0 +1,4 @@
+USE GreenNet;
+DELETE FROM Tokens;
+DELETE FROM Sessions;
+DELETE FROM Users;

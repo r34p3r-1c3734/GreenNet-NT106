@@ -24,6 +24,14 @@ public static class CryptoHelper
         return CryptographicOperations.FixedTimeEquals(actual, expected);
     }
 
+    // ---- SHA-256 toàn file: dùng cho resume và kiểm tra toàn vẹn ----
+    public static async Task<string> Sha256FileAsync(string path, CancellationToken ct = default)
+    {
+        await using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
+        var hash = await SHA256.HashDataAsync(fs, ct);
+        return Convert.ToHexString(hash);
+    }
+
     // ---- AES-256-GCM: kết quả = nonce(12) | tag(16) | ciphertext ----
     public static byte[] NewAesKey() => RandomNumberGenerator.GetBytes(32);
 

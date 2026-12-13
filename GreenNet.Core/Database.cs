@@ -7,11 +7,35 @@ public class Database
     private readonly string _cs;
     public Database(string connectionString) => _cs = connectionString;
 
+    // Một số lỗi SQL Server là tạm thời (đặc biệt khi Always On chuyển primary sang replica).
+    // Thử lại vài lần với khoảng chờ tăng dần để ứng dụng không chết ngay trong lúc failover.
+    private static bool IsTransient(SqlException ex) => ex.Number is
+        64 or 233 or 1205 or 4060 or 40197 or 40501 or 40613 or
+        49918 or 49919 or 49920 or 10053 or 10054 or 10060 or 11001;
+
     private async Task<SqlConnection> OpenAsync()
     {
-        var c = new SqlConnection(_cs);
-        await c.OpenAsync();
-        return c;
+        const int attempts = 4;
+        for (int i = 1; i <= attempts; i++)
+        {
+            var c = new SqlConnection(_cs);
+            try
+            {
+                await c.OpenAsync();
+                return c;
+            }
+            catch (SqlException ex) when (i < attempts && IsTransient(ex))
+            {
+                c.Dispose();
+                await Task.Delay(TimeSpan.FromMilliseconds(250 * i));
+            }
+            catch
+            {
+                c.Dispose();
+                throw;
+            }
+        }
+        throw new InvalidOperationException("Không mở được kết nối CSDL sau nhiều lần thử.");
     }
 
     public async Task PingAsync()
@@ -94,6 +118,78 @@ public class Database
         await cmd.ExecuteNonQueryAsync();
     }
 
+    // ---- Upload checkpoint: cho phép client nối lại và gửi tiếp từ offset đã nhận ----
+    // Nếu CSDL cũ chưa chạy Migration_v3 thiếu bảng thì các hàm dưới trả về "không có checkpoint"
+    // thay vì làm hỏng chức năng gửi file (mã lỗi 208 = invalid object name).
+
+    public async Task<UploadCheckpoint> GetCheckpointAsync(string user, string fileHash)
+    {
+        try
+        {
+            using var c = await OpenAsync();
+            using var cmd = new SqlCommand(
+                "SELECT FileName, FileSize, BytesReceived FROM UploadCheckpoints WHERE Username=@u AND FileHash=@h", c);
+            cmd.Parameters.AddWithValue("@u", user);
+            cmd.Parameters.AddWithValue("@h", fileHash);
+            using var rd = await cmd.ExecuteReaderAsync();
+            if (!await rd.ReadAsync()) return null;
+            return new UploadCheckpoint
+            {
+                FileHash = fileHash,
+                FileName = rd.GetString(0),
+                FileSize = rd.GetInt64(1),
+                BytesReceived = rd.GetInt64(2)
+            };
+        }
+        catch (SqlException ex) when (ex.Number == 208)
+        {
+            return null;
+        }
+    }
+
+    public async Task SaveCheckpointAsync(string user, string fileHash, string fileName,
+                                          long fileSize, long bytesReceived, string serverName)
+    {
+        try
+        {
+            using var c = await OpenAsync();
+            using var cmd = new SqlCommand(
+                "MERGE UploadCheckpoints AS t " +
+                "USING (SELECT @u AS Username, @h AS FileHash) AS s " +
+                "ON t.Username=s.Username AND t.FileHash=s.FileHash " +
+                "WHEN MATCHED THEN UPDATE SET FileName=@fn, FileSize=@fs, BytesReceived=@br, " +
+                "ServerName=@sv, UpdatedAt=SYSUTCDATETIME() " +
+                "WHEN NOT MATCHED THEN INSERT(Username,FileHash,FileName,FileSize,BytesReceived,ServerName,UpdatedAt) " +
+                "VALUES(@u,@h,@fn,@fs,@br,@sv,SYSUTCDATETIME());", c);
+            cmd.Parameters.AddWithValue("@u", user);
+            cmd.Parameters.AddWithValue("@h", fileHash);
+            cmd.Parameters.AddWithValue("@fn", fileName ?? "");
+            cmd.Parameters.AddWithValue("@fs", fileSize);
+            cmd.Parameters.AddWithValue("@br", bytesReceived);
+            cmd.Parameters.AddWithValue("@sv", serverName ?? "");
+            await cmd.ExecuteNonQueryAsync();
+        }
+        catch (SqlException ex) when (ex.Number == 208)
+        {
+            // CSDL cũ chưa có bảng UploadCheckpoints: bỏ qua, vẫn gửi lại từ đầu được.
+        }
+    }
+
+    public async Task DeleteCheckpointAsync(string user, string fileHash)
+    {
+        try
+        {
+            using var c = await OpenAsync();
+            using var cmd = new SqlCommand("DELETE FROM UploadCheckpoints WHERE Username=@u AND FileHash=@h", c);
+            cmd.Parameters.AddWithValue("@u", user);
+            cmd.Parameters.AddWithValue("@h", fileHash);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        catch (SqlException ex) when (ex.Number == 208)
+        {
+        }
+    }
+
     public async Task<List<SessionRow>> GetSessionsAsync(string user)
     {
         var list = new List<SessionRow>();
@@ -126,4 +222,13 @@ public class Database
         }
         return list;
     }
+}
+
+/// <summary>Trạng thái nhận dở một file, lưu trong bảng UploadCheckpoints.</summary>
+public class UploadCheckpoint
+{
+    public string FileHash { get; set; }
+    public string FileName { get; set; }
+    public long FileSize { get; set; }
+    public long BytesReceived { get; set; }
 }

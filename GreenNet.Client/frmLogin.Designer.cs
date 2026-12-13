@@ -76,7 +76,7 @@ namespace GreenNet.Client
             this.lblLbHost.Location = new System.Drawing.Point(12, 31);
             this.lblLbHost.Name = "lblLbHost";
             this.lblLbHost.TabIndex = 0;
-            this.lblLbHost.Text = "Địa chỉ";
+            this.lblLbHost.Text = "Địa chỉ LB";
             // 
             // txtLbHost
             // 
