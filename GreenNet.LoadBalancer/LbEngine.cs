@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Authentication;
+using System.Text.Json;
 using GreenNet.Core;
 
 namespace GreenNet.LoadBalancer;
@@ -44,6 +45,51 @@ public class LbEngine
         TrustStore.FileName = "known_servers.lb.json";
         SecureChannel.AutoTrustOnFirstUse = true;
         SecureChannel.Info = Write;
+        LoadNodes();
+    }
+
+    // Danh sách server được lưu cạnh file chạy để LB thứ hai (active/active) dùng cùng cấu hình:
+    // chỉ cần chép lb_nodes.json sang máy chạy LB kia là đủ (không có trạng thái runtime trong file).
+    private static string NodesFile => Path.Combine(AppContext.BaseDirectory, "lb_nodes.json");
+    private bool _loadingNodes;
+
+    private void LoadNodes()
+    {
+        try
+        {
+            if (!File.Exists(NodesFile)) return;
+            var list = JsonSerializer.Deserialize<List<ServerNode>>(File.ReadAllText(NodesFile));
+            if (list == null) return;
+            _loadingNodes = true;
+            foreach (var n in list)
+            {
+                if (n == null || string.IsNullOrWhiteSpace(n.Name) || !NetUtil.IsValidHost(n.Host ?? "")) continue;
+                if (n.Port < 1 || n.Port > 65535) continue;
+                AddNode(new ServerNode { Name = n.Name.Trim(), Host = n.Host.Trim(), Port = n.Port });
+            }
+        }
+        catch (Exception ex)
+        {
+            Write($"Không đọc được {Path.GetFileName(NodesFile)}: {ex.Message}");
+        }
+        finally
+        {
+            _loadingNodes = false;
+        }
+    }
+
+    private void SaveNodes()
+    {
+        if (_loadingNodes) return;
+        try
+        {
+            var data = Snapshot().Select(n => new { n.Name, n.Host, n.Port }).ToList();
+            File.WriteAllText(NodesFile, JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception ex)
+        {
+            Write($"Không lưu được {Path.GetFileName(NodesFile)}: {ex.Message}");
+        }
     }
 
     private void Write(string msg) => Log?.Invoke($"[{DateTime.Now:HH:mm:ss}] {msg}");
@@ -56,13 +102,15 @@ public class LbEngine
                             || (x.Host == n.Host && x.Port == n.Port)))
                 return false;
             Nodes.Add(n);
-            return true;
         }
+        SaveNodes();
+        return true;
     }
 
     public void RemoveNode(ServerNode n)
     {
         lock (_pickLock) Nodes.Remove(n);
+        SaveNodes();
     }
 
     public ServerNode[] Snapshot()

@@ -41,6 +41,7 @@ namespace GreenNet.Server
             this.lblFp = new System.Windows.Forms.Label();
             this.txtFingerprint = new System.Windows.Forms.TextBox();
             this.lblFpHint = new System.Windows.Forms.Label();
+            this.chkSaveFiles = new System.Windows.Forms.CheckBox();
             this.gbStats = new System.Windows.Forms.GroupBox();
             this.lblClients = new System.Windows.Forms.Label();
             this.lblEnergy = new System.Windows.Forms.Label();
@@ -81,9 +82,9 @@ namespace GreenNet.Server
             this.nudPort.Name = "nudPort";
             this.nudPort.Size = new System.Drawing.Size(80, 23);
             this.nudPort.TabIndex = 3;
-            this.nudPort.Minimum = new decimal(new int[] {1024, 0, 0, 0});
-            this.nudPort.Maximum = new decimal(new int[] {65535, 0, 0, 0});
-            this.nudPort.Value = new decimal(new int[] {9001, 0, 0, 0});
+            this.nudPort.Minimum = new decimal(new int[] { 1024, 0, 0, 0 });
+            this.nudPort.Maximum = new decimal(new int[] { 65535, 0, 0, 0 });
+            this.nudPort.Value = new decimal(new int[] { 9001, 0, 0, 0 });
             // 
             // lblConn
             // 
@@ -158,13 +159,22 @@ namespace GreenNet.Server
             this.lblFpHint.Text = "Đưa chuỗi này cho người dùng/Load Balancer để đối chiếu khi kết nối lần đầu.";
             this.lblFpHint.ForeColor = System.Drawing.SystemColors.GrayText;
             // 
+            // chkSaveFiles
+            // 
+            this.chkSaveFiles.Location = new System.Drawing.Point(16, 180);
+            this.chkSaveFiles.Name = "chkSaveFiles";
+            this.chkSaveFiles.Size = new System.Drawing.Size(728, 19);
+            this.chkSaveFiles.TabIndex = 12;
+            this.chkSaveFiles.Text = "Lưu file nhận được vào ổ đĩa (tắt = chỉ kiểm tra toàn vẹn rồi hủy, không ghi đĩa)";
+            this.chkSaveFiles.UseVisualStyleBackColor = true;
+            // 
             // gbStats
             // 
             this.gbStats.Anchor = (System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right);
-            this.gbStats.Location = new System.Drawing.Point(16, 180);
+            this.gbStats.Location = new System.Drawing.Point(16, 208);
             this.gbStats.Name = "gbStats";
             this.gbStats.Size = new System.Drawing.Size(728, 60);
-            this.gbStats.TabIndex = 12;
+            this.gbStats.TabIndex = 13;
             this.gbStats.Text = "Trạng thái";
             // 
             // lblClients
@@ -194,10 +204,10 @@ namespace GreenNet.Server
             // rtbLog
             // 
             this.rtbLog.Anchor = (System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right | System.Windows.Forms.AnchorStyles.Bottom);
-            this.rtbLog.Location = new System.Drawing.Point(16, 252);
+            this.rtbLog.Location = new System.Drawing.Point(16, 280);
             this.rtbLog.Name = "rtbLog";
-            this.rtbLog.Size = new System.Drawing.Size(728, 292);
-            this.rtbLog.TabIndex = 13;
+            this.rtbLog.Size = new System.Drawing.Size(728, 264);
+            this.rtbLog.TabIndex = 14;
             this.rtbLog.ReadOnly = true;
             // 
             // timer1
@@ -225,6 +235,7 @@ namespace GreenNet.Server
             this.Controls.Add(this.lblFp);
             this.Controls.Add(this.txtFingerprint);
             this.Controls.Add(this.lblFpHint);
+            this.Controls.Add(this.chkSaveFiles);
             this.Controls.Add(this.gbStats);
             this.Controls.Add(this.rtbLog);
             this.Name = "frmServer";
@@ -253,6 +264,7 @@ namespace GreenNet.Server
         private System.Windows.Forms.Label lblFp;
         private System.Windows.Forms.TextBox txtFingerprint;
         private System.Windows.Forms.Label lblFpHint;
+        private System.Windows.Forms.CheckBox chkSaveFiles;
         private System.Windows.Forms.GroupBox gbStats;
         private System.Windows.Forms.Label lblClients;
         private System.Windows.Forms.Label lblEnergy;

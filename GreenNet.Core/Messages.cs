@@ -3,6 +3,7 @@ namespace GreenNet.Core;
 /// <summary>
 /// Thông điệp điều khiển (JSON) đi trong kênh TLS đã xác thực khóa.
 /// Type: REGISTER, LOGIN, GETSERVER, STATUS, PING, PONG, SEND, DONE, REPORT, HISTORY, OK, ERR.
+/// SEND mang thêm FileHash để server tra checkpoint đã nhận dở; phản hồi OK trả ResumeOffset.
 /// </summary>
 public class Msg
 {
@@ -22,6 +23,8 @@ public class Msg
     public string SessionKey { get; set; }    // khóa AES-256 (base64), gửi trong kênh TLS
     public ulong SessionId { get; set; }      // định danh phiên UDP (bí mật, cấp bởi server)
     public int UdpPort { get; set; }
+    public string FileHash { get; set; }      // SHA-256 toàn file (hex), client gửi trong SEND
+    public long ResumeOffset { get; set; }    // server trả số byte đã nhận dở (0 = gửi từ đầu)
     public string Sha256 { get; set; }
     public bool Ok { get; set; }
     public double DurationMs { get; set; }

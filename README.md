@@ -51,16 +51,24 @@ phụ thuộc vào loại dữ liệu và điều kiện mạng.
 
 ![Kiến trúc](chart.jpg)
 
+Sơ đồ so sánh kiến trúc hiện tại và đề xuất cải tiến: [`docs/KienTruc_GreenNet.html`](docs/KienTruc_GreenNet.html)
+(mở bằng trình duyệt). Giải thích chi tiết: [`docs/CaiTien_KienTruc_HA.md`](docs/CaiTien_KienTruc_HA.md).
+
 | Thành phần                | Vai trò                                                                              |
 | ------------------------- | ------------------------------------------------------------------------------------ |
 | **GreenNet.Client**       | Đăng ký/đăng nhập, gửi file, dashboard, lịch sử, so sánh                             |
-| **GreenNet.LoadBalancer** | Trả về địa chỉ server phù hợp; kiểm tra sức khỏe server mỗi 2 giây                   |
+| **GreenNet.LoadBalancer** | Trả về địa chỉ server phù hợp; kiểm tra sức khỏe server mỗi 2 giây (`STATUS` tới server) |
 | **GreenNet.Server**       | Nhận file, xác thực người dùng, ghi kết quả vào CSDL (chạy 2 bản để có Multi Server) |
-| **SQL Server**            | Lưu người dùng (mật khẩu đã băm), token và lịch sử phiên                             |
+| **SQL Server**            | Lưu người dùng (mật khẩu đã băm), token, lịch sử phiên và checkpoint file đang nhận |
 | **GreenNet.Core**         | Thư viện dùng chung của cả ba ứng dụng                                               |
 
 Load Balancer chỉ chỉ đường, không nhận dữ liệu file nên không thành điểm nghẽn.
 Thuật toán phân phối: Round-robin, Least-connections, Energy-aware (chọn server có `Green Score / (1 + số client)` lớn nhất).
+
+**Sẵn sàng và chịu tải.** Có thể chạy hai Load Balancer active–active; client nhập danh sách địa chỉ
+(`ip1, ip2`) và tự chuyển khi LB đầu không trả lời. Mỗi server giới hạn số kết nối xử lý đồng thời
+mặc định 128 (`GREENNET_MAX_CLIENTS` để đổi) và từ chối sớm khi vượt ngưỡng. Khi mạng đứt giữa phiên,
+lần gửi lại cùng file sẽ **gửi tiếp từ checkpoint** thay vì gửi lại từ đầu.
 
 **Luồng một phiên truyền.**
 
@@ -74,6 +82,10 @@ Thuật toán phân phối: Round-robin, Least-connections, Energy-aware (chọn
 - **Tự tối ưu.** Thử lần lượt các thuật toán, đo năng lượng ước tính trên mỗi byte rồi chọn thấp nhất (thử lại định kỳ);
   nếu công suất ước tính vượt ngưỡng (W) thì tăng dần độ trễ giữa các chunk và ưu tiên thuật toán ít tốn CPU.
 - **Đo lường.** RTT, CPU, byte, thời gian, năng lượng ước tính, Green Score, kiểm tra SHA-256 toàn file.
+- **Phục hồi phiên.** Server ghi checkpoint mỗi ~8 MB vào bảng `UploadCheckpoints` và giữ file tạm `.part`;
+  client gửi lại cùng `FileHash` sẽ nhận `ResumeOffset` và chỉ truyền phần còn thiếu.
+- **Chống quá tải.** `SemaphoreSlim` giới hạn số kết nối xử lý đồng thời; vượt ngưỡng thì đóng ngay (backpressure).
+- **Dự phòng LB.** Client nhận danh sách nhiều Load Balancer và tự chuyển khi một LB chết; LB lưu danh sách server vào `lb_nodes.json`.
 - **Giao diện.** Dashboard thời gian thực có cảnh báo ngưỡng năng lượng, lịch sử có lọc theo ngày và xuất CSV, bảng so sánh có % tiết kiệm.
 - **Tài khoản.** Mật khẩu băm PBKDF2-SHA256 có muối; phiên đăng nhập bằng token hạn 8 giờ.
 
@@ -86,9 +98,9 @@ GreenNet.Core/            Thư viện dùng chung
 GreenNet.Client/          frmLogin, frmRegister, frmMain, frmDashboard, frmHistory, frmCompare
 GreenNet.Server/          frmServer
 GreenNet.LoadBalancer/    frmLoadBalancer
-db/                       Schema.sql, Migration_v2.sql
+db/                       Schema.sql, Migration_v2.sql, Migration_v3.sql
 tools/                    fit_energy_model.py, runs_template.csv
-docs/                     HuongDan_HieuChinh_NangLuong.md
+docs/                     HuongDan_HieuChinh_NangLuong.md, KienTruc_GreenNet.html, CaiTien_KienTruc_HA.md
 ```
 
 ## 5. Cài đặt và chạy
@@ -98,7 +110,8 @@ truy cập được nuget.org để tải `Microsoft.Data.SqlClient` và `ZstdSh
 Python 3 với numpy và scipy chỉ cần cho công cụ hiệu chỉnh.
 
 1. **Tạo CSDL:** chạy `db/Schema.sql` trong SQL Server Management Studio.
-   Nếu database đã có từ trước và thiếu cột `Protocol`, chạy `db/Migration_AddProtocol.sql`.
+   Nếu database đã có từ trước: chạy `db/Migration_v2.sql` khi thiếu cột `Protocol` (bản cũ),
+   và `db/Migration_v3.sql` để có bảng checkpoint phục vụ gửi tiếp file.
 2. **Mở và build:** mở `GreenNet.sln`, khôi phục gói NuGet rồi Build.
    (`GreenNet.Core` là thư viện nên không chạy trực tiếp; chọn Server, Load Balancer và Client làm dự án khởi chạy.)
 3. **Tường lửa:** mở **TCP và UDP** cho cổng 9001 và 9002; mở TCP cho cổng 9000.
@@ -108,6 +121,7 @@ Python 3 với numpy và scipy chỉ cần cho công cụ hiệu chỉnh.
    3. **Client**: nhập địa chỉ và cổng Load Balancer, đăng ký rồi đăng nhập.
 
 Khi demo nhiều máy, thay `127.0.0.1` bằng IP thật trong frmLoadBalancer (mục Thêm server).
+Muốn thử dự phòng, chạy thêm một Load Balancer thứ hai (xem `docs/CaiTien_KienTruc_HA.md`) và nhập cả hai địa chỉ ở client.
 
 ## 6. Hướng dẫn sử dụng
 
@@ -119,7 +133,7 @@ Khi demo nhiều máy, thay `127.0.0.1` bằng IP thật trong frmLoadBalancer (
 | **frmDashboard**    | Biểu đồ tốc độ, CPU, năng lượng tích lũy theo thời gian thực; đặt ngưỡng cảnh báo (J); xem nén hiện tại, công suất và độ trễ giảm tốc                                                               |
 | **frmHistory**      | Xem các phiên đã lưu, lọc theo ngày, xuất CSV                                                                                                                                                       |
 | **frmCompare**      | Chọn một file cụ thể và một chỉ số để so sánh các cấu hình; có cột % tiết kiệm so với mốc _None (TCP)_                                                                                              |
-| **frmServer**       | Đặt tên, cổng, chuỗi kết nối SQL; Start/Stop; xem vân tay khóa, số client, nhật ký                                                                                                                  |
+| **frmServer**       | Đặt tên, cổng, chuỗi kết nối SQL; Start/Stop; chọn lưu file nhận được vào ổ đĩa (hoặc chỉ kiểm tra toàn vẹn rồi hủy); xem vân tay khóa, số client, nhật ký |
 | **frmLoadBalancer** | Thêm/xóa server, chọn thuật toán, Start/Stop; xem trạng thái, vân tay khóa, số lần phân phối; nút _Quên khóa_ khi server đổi khóa hợp lệ                                                            |
 
 **Kịch bản thực nghiệm gợi ý:** gửi cùng một file với nhiều cấu hình (mỗi cấu hình lặp ít nhất 5 lần), thử cả file dễ nén
@@ -169,8 +183,9 @@ Khi chưa hiệu chỉnh, chỉ nên kết luận theo hướng so sánh tương
 - **Khung gói:** 4 byte độ dài (big-endian) + dữ liệu; độ dài 0 là gói kết thúc.
 - **Kênh điều khiển (TLS, JSON):** PING/PONG, STATUS, REGISTER, LOGIN, HISTORY, SEND, DONE, REPORT.
   Riêng GETSERVER (client với Load Balancer) không qua TLS vì chỉ trả địa chỉ.
-- **Truyền file:** SEND (giao thức, thuật toán, khóa AES, mã phiên UDP) → các chunk 64 KB, mỗi chunk gồm
+- **Truyền file:** SEND (giao thức, thuật toán, khóa AES, mã phiên UDP, `FileHash`) → các chunk 64 KB, mỗi chunk gồm
   `[mã nén 1 byte][dữ liệu nén]`, mã hóa AES-GCM nếu bật → gói rỗng → DONE kèm SHA-256.
+  Phản hồi `OK` của SEND mang `ResumeOffset` (số byte đã có trên server) để client gửi tiếp.
 - **UDP tin cậy:** DATA/FIN = `[loại 1B][session 8B][seq 4B][payload ≤ 1200B]`; ACK = `[3][session 8B][cum 4B][bitmap 8B]`.
   Cổng UDP trùng cổng TCP của server.
 
@@ -182,4 +197,8 @@ Khi chưa hiệu chỉnh, chỉ nên kết luận theo hướng so sánh tương
   phần tiết kiệm đến từ việc chọn thuật toán nén.
 - UDP chỉ hỗ trợ IPv4 và chưa có kiểm soát tắc nghẽn: phù hợp mạng LAN và thí nghiệm. Logic UDP mới được kiểm bằng mô phỏng, cần thử thêm trên mạng thật.
 - Chỉ truyền file; chưa có luồng video hoặc âm thanh.
+- Gửi tiếp sau khi mất kết nối chỉ hiệu quả khi client quay lại **đúng server** đã nhận file tạm;
+  LB chọn server khác thì phiên đó bắt đầu lại (muốn resume xuyên server cần lưu trữ dùng chung).
+- Hai Load Balancer hoạt động độc lập, không chia sẻ bộ đếm phân phối; đây là active–active ở mức
+  “cùng danh sách server”, không phải cluster có bầu leader.
 - Mã nguồn cần được biên dịch và kiểm thử đầy đủ trên máy thật trước khi nộp hoặc triển khai.

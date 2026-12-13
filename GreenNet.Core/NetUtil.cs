@@ -20,6 +20,14 @@ public static class NetUtil
             c.Dispose();
             throw new TimeoutException($"Hết thời gian chờ kết nối tới {host}:{port}.");
         }
+        catch (SocketException ex)
+        {
+            c.Dispose();
+            string why = ex.SocketErrorCode == SocketError.ConnectionRefused
+                ? "không có chương trình nào đang lắng nghe ở đó (đã Start chưa? đúng cổng chưa?)"
+                : ex.Message;
+            throw new IOException($"Không kết nối được tới {host}:{port}: {why}", ex);
+        }
         catch
         {
             c.Dispose();

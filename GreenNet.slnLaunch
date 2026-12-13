@@ -1,0 +1,20 @@
+[
+  {
+    "Name": "All files activated",
+    "Projects": [
+      {
+        "Path": "GreenNet.Client\\GreenNet.Client.csproj",
+        "Action": "Start"
+      },
+      {
+        "Path": "GreenNet.Server\\GreenNet.Server.csproj",
+        "Action": "Start",
+        "DebugTarget": "GreenNet.Server"
+      },
+      {
+        "Path": "GreenNet.LoadBalancer\\GreenNet.LoadBalancer.csproj",
+        "Action": "Start"
+      }
+    ]
+  }
+]

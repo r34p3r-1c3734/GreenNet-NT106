@@ -10,20 +10,27 @@ public partial class frmLogin : Form
         ClientSession.UiContext = SynchronizationContext.Current;
     }
 
-    private bool TryReadEndpoint(out string host, out int port)
+    private bool TryReadEndpoint()
     {
-        host = txtLbHost.Text.Trim();
-        port = 0;
-        if (!NetUtil.IsValidHost(host))
+        var host = txtLbHost.Text.Trim();
+        if (host.Length == 0)
         {
-            SetStatus("Địa chỉ Load Balancer không hợp lệ.", true);
+            SetStatus("Vui lòng nhập địa chỉ Load Balancer.", true);
             txtLbHost.Focus();
             return false;
         }
-        if (!NetUtil.TryParsePort(txtLbPort.Text.Trim(), out port))
+        if (!NetUtil.TryParsePort(txtLbPort.Text.Trim(), out int port))
         {
             SetStatus("Cổng phải là số từ 1 đến 65535.", true);
             txtLbPort.Focus();
+            return false;
+        }
+        // Cho phép nhiều LB: "10.0.0.1, 10.0.0.2" hoặc "10.0.0.1:9000, 10.0.0.2:9000".
+        var err = ClientSession.SetLbEndpoints(host, port);
+        if (err != null)
+        {
+            SetStatus(err, true);
+            txtLbHost.Focus();
             return false;
         }
         return true;
@@ -44,7 +51,7 @@ public partial class frmLogin : Form
 
     private async void btnLogin_Click(object sender, EventArgs e)
     {
-        if (!TryReadEndpoint(out var host, out var port)) return;
+        if (!TryReadEndpoint()) return;
         var user = txtUser.Text.Trim();
         var pass = txtPass.Text;
         if (user.Length == 0 || pass.Length == 0)
@@ -57,8 +64,6 @@ public partial class frmLogin : Form
         SetStatus("Đang đăng nhập…", false);
         try
         {
-            ClientSession.LbHost = host;
-            ClientSession.LbPort = port;
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var r = await ClientSession.RequestAsync(new Msg { Type = "LOGIN", User = user, Pass = pass }, cts.Token);
             if (r.Type != "OK")
@@ -89,9 +94,7 @@ public partial class frmLogin : Form
 
     private void btnRegister_Click(object sender, EventArgs e)
     {
-        if (!TryReadEndpoint(out var host, out var port)) return;
-        ClientSession.LbHost = host;
-        ClientSession.LbPort = port;
+        if (!TryReadEndpoint()) return;
         using var f = new frmRegister(txtUser.Text.Trim());
         if (f.ShowDialog(this) == DialogResult.OK)
         {

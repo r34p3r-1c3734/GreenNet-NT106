@@ -34,9 +34,10 @@ public class RunResult
     public string AdaptiveSummary;
     public bool Sha256Ok;
     public bool ReportSaved;
+    public long ResumedFrom;        // số byte đã có sẵn trên server (0 = gửi từ đầu)
 }
 
-/// <summary>Logic truyền file (không có giao diện): nén từng chunk, mã hóa tùy chọn, đo số liệu, tự thích ứng.</summary>
+// Logic truyền file (không có giao diện): nén từng chunk, mã hóa tùy chọn, đo số liệu, tự thích ứng.
 public static class FileSender
 {
     public const int ChunkSize = 64 * 1024;
@@ -64,6 +65,9 @@ public static class FileSender
 
         double rtt = await MeasureRttAsync(ns, ct);
 
+        // Băm toàn file trước khi gửi: server dùng hash này để tra checkpoint (gửi tiếp sau khi mất kết nối).
+        string fileHash = await CryptoHelper.Sha256FileAsync(opt.Path, ct);
+
         byte[] key = opt.Encrypt ? CryptoHelper.NewAesKey() : null;
         string algoLabel = opt.Auto ? "Auto" : opt.Algo.ToString();
         await Framing.WriteJsonAsync(ns, new Msg
@@ -75,10 +79,12 @@ public static class FileSender
             Algo = algoLabel,
             Protocol = opt.Udp ? "UDP" : "TCP",
             Encrypted = opt.Encrypt,
-            SessionKey = key == null ? null : Convert.ToBase64String(key)
+            SessionKey = key == null ? null : Convert.ToBase64String(key),
+            FileHash = fileHash
         }, ct);
         var reply = await Framing.ReadJsonAsync<Msg>(ns, ct);
         if (reply.Type != "OK") throw new InvalidOperationException(reply.Text ?? "Server từ chối yêu cầu.");
+        long resume = Math.Clamp(reply.ResumeOffset, 0, fi.Length);
 
         Stream data = ns;
         RudpSender udp = null;
@@ -96,7 +102,7 @@ public static class FileSender
             var cpuLast = cpu0;
             var sw = Stopwatch.StartNew();
             var lastTick = TimeSpan.Zero;
-            long sent = 0, lastWire = 0, read = 0;
+            long sent = 0, lastWire = 0, read = resume;
             double lastEnergy = 0;
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var buf = new byte[ChunkSize];
@@ -106,6 +112,17 @@ public static class FileSender
 
             using (var fs = new FileStream(opt.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true))
             {
+                // Phần đã nhận trước đó: chỉ đọc để tính SHA-256 toàn file, KHÔNG gửi lại.
+                long skip = resume;
+                while (skip > 0)
+                {
+                    int want = (int)Math.Min(buf.Length, skip);
+                    int got = await fs.ReadAsync(buf.AsMemory(0, want), ct);
+                    if (got <= 0) throw new IOException("File đã thay đổi kể từ lần gửi trước.");
+                    sha.AppendData(buf, 0, got);
+                    skip -= got;
+                }
+
                 int n;
                 while ((n = await fs.ReadAsync(buf.AsMemory(0, buf.Length), ct)) > 0)
                 {
@@ -193,7 +210,8 @@ public static class FileSender
                 GreenScore = score,
                 Retransmissions = udp?.Retransmissions ?? 0,
                 AdaptiveSummary = ctrl?.Summary(),
-                Sha256Ok = ok
+                Sha256Ok = ok,
+                ResumedFrom = resume
             };
 
             try

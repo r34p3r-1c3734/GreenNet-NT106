@@ -137,6 +137,7 @@ public partial class frmMain : Form
         if (r.AdaptiveSummary != null) lblAdaptive.Text = "Đã dùng: " + r.AdaptiveSummary;
 
         Log($"Hoàn tất trong {r.DurationMs:0} ms, {r.BytesSent:N0} byte, {r.EnergyJ:0.000} J, Green Score {r.GreenScore:0.0}.");
+        if (r.ResumedFrom > 0) Log($"Đã gửi tiếp từ byte {r.ResumedFrom:N0} (checkpoint trên server); chỉ truyền phần còn lại.");
         if (r.Protocol == "UDP") Log($"UDP: {r.Retransmissions} gói phải gửi lại.");
         if (r.AdaptiveSummary != null) Log("Phân bổ thuật toán nén: " + r.AdaptiveSummary);
         if (!r.Sha256Ok) Log("CẢNH BÁO: mã băm file nhận được không khớp.");

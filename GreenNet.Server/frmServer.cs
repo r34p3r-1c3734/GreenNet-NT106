@@ -30,6 +30,7 @@ public partial class frmServer : Form
         txtName.Enabled = !running;
         nudPort.Enabled = !running;
         txtConn.Enabled = !running;
+        chkSaveFiles.Enabled = !running;
     }
 
     private async void btnStart_Click(object sender, EventArgs e)
@@ -54,6 +55,7 @@ public partial class frmServer : Form
             await new Database(cs).PingAsync();
             _engine = new ServerEngine(name, (int)nudPort.Value, cs);
             _engine.Log += AppendLog;
+            _engine.SaveReceivedFiles = chkSaveFiles.Checked;
             _engine.Start();
             txtFingerprint.Text = _engine.FingerprintText;
             SetRunning(true);
