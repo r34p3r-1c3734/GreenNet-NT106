@@ -21,7 +21,7 @@ public class ServerEngine
 
     private readonly Database _db;
     private readonly object _lock = new();
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _partialLocks = new();
+    private readonly ConcurrentDictionary<string, object> _partialLocks = new();
     private TcpListener _listener;
     private RudpHub _hub;
     private X509Certificate2 _cert;
@@ -370,10 +370,10 @@ public class ServerEngine
             : Path.Combine(dir, $"{userKey}_{Guid.NewGuid():N}.part");
 
         // Một file chỉ có một phiên nhận tại một thời điểm để tránh hai kết nối cùng ghi đè.
-        var gate = new SemaphoreSlim(1, 1);
+        // Bản thân mục trong từ điển là "khóa": thêm được = giữ khóa, xóa đi = nhả khóa.
+        var gate = new object();
         if (!_partialLocks.TryAdd(partialPath, gate))
         {
-            gate.Dispose();
             await Framing.WriteJsonAsync(ns, Err("File này đang được nhận ở một phiên khác."), ct);
             return;
         }
@@ -488,6 +488,22 @@ public class ServerEngine
             try { await Framing.WriteJsonAsync(ns, Err(ex.Message), ct); } catch { }
             throw;
         }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // Quá 60 giây không nhận được chunk nào (client treo/mất mạng): báo rõ cho client
+            // thay vì đóng im lặng, và giữ file tạm để lần sau gửi tiếp.
+            Write($"'{user}' quá thời gian chờ khi gửi '{safeName}' – giữ phần đã nhận.");
+            try { await Framing.WriteJsonAsync(ns, Err("Hết thời gian chờ dữ liệu (60 giây). Hãy gửi lại để tiếp tục từ chỗ dở."), ct); } catch { }
+            throw;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested && ex is not IOException)
+        {
+            // Lỗi phía server (ghi đĩa, CSDL…) hoặc lỗi không lường trước. Phải gửi ERR trước khi
+            // đóng kết nối; nếu không client chỉ thấy "Unable to read beyond the end of the stream".
+            Write($"Lỗi khi nhận '{safeName}' từ '{user}': {ex.Message}");
+            try { await Framing.WriteJsonAsync(ns, Err("Lỗi phía server khi nhận file: " + ex.Message), ct); } catch { }
+            throw;
+        }
         finally
         {
             if (!complete)
@@ -518,7 +534,6 @@ public class ServerEngine
             }
 
             _partialLocks.TryRemove(partialPath, out _);
-            try { gate.Release(); } catch (ObjectDisposedException) { }
         }
 
         // Chỉ chạm vào file sau khi đã đóng luồng ghi.

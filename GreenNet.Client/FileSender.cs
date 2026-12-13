@@ -44,6 +44,23 @@ public static class FileSender
 
     public static async Task<RunResult> SendAsync(SendOptions opt, IProgress<MetricSample> progress, CancellationToken ct)
     {
+        try
+        {
+            return await SendCoreAsync(opt, progress, ct);
+        }
+        catch (EndOfStreamException ex)
+        {
+            // Server đóng kết nối giữa chừng (hết thời gian chờ, lỗi phía server, hoặc tiến trình
+            // server bị dừng). Thông điệp gốc "Unable to read beyond the end of the stream" không
+            // nói được gì cho người dùng, nên đổi thành hướng dẫn cụ thể.
+            throw new IOException(
+                "Server đã đóng kết nối trước khi xác nhận xong file. Hãy thử gửi lại – hệ thống sẽ gửi tiếp từ phần đã nhận.",
+                ex);
+        }
+    }
+
+    private static async Task<RunResult> SendCoreAsync(SendOptions opt, IProgress<MetricSample> progress, CancellationToken ct)
+    {
         var fi = new FileInfo(opt.Path);
         if (!fi.Exists) throw new FileNotFoundException("Không tìm thấy file.", opt.Path);
         if (fi.Length == 0) throw new InvalidOperationException("File rỗng, không thể gửi.");

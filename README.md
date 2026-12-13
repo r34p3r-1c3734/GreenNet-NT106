@@ -18,6 +18,7 @@ các cấu hình khác nhau (nén, mã hóa, giao thức) rồi so sánh công b
 8. [Hiệu chỉnh mô hình năng lượng](#8-hiệu-chỉnh-mô-hình-năng-lượng)
 9. [Giao thức](#9-giao-thức)
 10. [Giới hạn](#10-giới-hạn)
+11. [Xử lý sự cố thường gặp](#11-xử-lý-sự-cố-thường-gặp)
 
 ## 1. Mục đích và ứng dụng
 
@@ -213,3 +214,14 @@ Khi chưa hiệu chỉnh, chỉ nên kết luận theo hướng so sánh tương
 - Hai Load Balancer hoạt động độc lập, không chia sẻ bộ đếm phân phối; đây là active–active ở mức
   “cùng danh sách server”, không phải cluster có bầu leader.
 - Mã nguồn cần được biên dịch và kiểm thử đầy đủ trên máy thật trước khi nộp hoặc triển khai.
+
+## 11. Xử lý sự cố thường gặp
+
+| Hiện tượng | Nguyên nhân | Cách xử lý |
+|---|---|---|
+| `Unable to read beyond the end of the stream` khi gửi file | Server đóng kết nối giữa phiên truyền mà không gửi phản hồi (`DONE`/`ERR`) – trước đây do lỗi khóa `SemaphoreSlim` bị `Release()` hai lần khi nhận file | Đã sửa ở `ServerEngine`: khóa theo file dùng `object` trong `ConcurrentDictionary`; mọi lỗi phía server (hết thời gian chờ, lỗi ghi đĩa/CSDL) đều gửi `ERR` trước khi đóng. Client cũng đổi thông điệp EOF thành hướng dẫn “gửi lại để tiếp tục”. Nếu vẫn gặp: kiểm tra log server, rồi gửi lại (file tạm được giữ để resume). |
+| `Không kết nối được …` ngay khi đăng nhập/gửi | Sai cổng Load Balancer, server chưa Start, hoặc chạy client trỏ thẳng vào cổng server khi server bật TLS | LB mặc định cổng 9000; client phải nhập LB (`127.0.0.1:9000`), không nhập cổng server A/B. |
+| `A network-related or instance-specific error … (provider: Named Pipes / error 40)` | Chuỗi kết nối SQL trỏ tới instance không tồn tại | Dùng `Server=(localdb)\MSSQLLocalDB` (mặc định), hoặc `Server=.\SQLEXPRESS`, hoặc `Server=localhost` nếu đã bật TCP 1433. |
+| `Vân tay khóa … không khớp` | Server đổi chứng chỉ (chạy lại trên máy khác/xóa `%LOCALAPPDATA%\GreenNet\identity`) | Xóa `known_servers.client.json` / `known_servers.lb.json` để ghim lại (TOFU). |
+| `Hết thời gian chờ dữ liệu (60 giây)` | Mạng treo hoặc client bị dừng giữa phiên | Gửi lại cùng file: server trả `ResumeOffset` và client gửi tiếp từ chỗ dở. |
+
